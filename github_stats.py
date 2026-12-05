@@ -97,6 +97,9 @@ class Queries(object):
                     logger.debug(f"{path} returned 202. Retrying...")
                     await asyncio.sleep(2)
                     continue
+                if r_async.status == 204:
+                    # No data for this resource (e.g. empty contributor stats)
+                    return dict()
 
                 result = await r_async.json()
                 if result is not None:
@@ -119,6 +122,8 @@ class Queries(object):
                         continue
                     elif r_requests.status_code == 200:
                         return r_requests.json()
+                    elif r_requests.status_code == 204:
+                        return dict()
         logger.warning("Too many 202s. Data for %s will be incomplete.", path)
         return dict()
 
