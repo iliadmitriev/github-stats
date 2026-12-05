@@ -1,16 +1,18 @@
 #!/usr/bin/python3
 
 import asyncio
+import logging
 import os
-from typing import Dict, List, Optional, Set, Tuple, Any, cast
+from typing import Any, Dict, List, Optional, Set, Tuple, cast
 
 import aiohttp
 import requests
 
-
 ###############################################################################
 # Main Classes
 ###############################################################################
+
+logger = logging.getLogger(__name__)
 
 
 class Queries(object):
@@ -52,7 +54,10 @@ class Queries(object):
             if result is not None:
                 return result
         except:
-            print("aiohttp failed for GraphQL query")
+            logger.warning(
+                "aiohttp failed for GraphQL query; falling back to requests",
+                exc_info=True,
+            )
             # Fall back on non-async requests
             async with self.semaphore:
                 r_requests = requests.post(
@@ -89,8 +94,7 @@ class Queries(object):
                         params=tuple(params.items()),
                     )
                 if r_async.status == 202:
-                    # print(f"{path} returned 202. Retrying...")
-                    print(f"A path returned 202. Retrying...")
+                    logger.debug(f"{path} returned 202. Retrying...")
                     await asyncio.sleep(2)
                     continue
 
@@ -98,7 +102,10 @@ class Queries(object):
                 if result is not None:
                     return result
             except:
-                print("aiohttp failed for rest query")
+                logger.warning(
+                    "aiohttp failed for REST query; falling back to requests",
+                    exc_info=True,
+                )
                 # Fall back on non-async requests
                 async with self.semaphore:
                     r_requests = requests.get(
@@ -107,13 +114,12 @@ class Queries(object):
                         params=tuple(params.items()),
                     )
                     if r_requests.status_code == 202:
-                        print(f"A path returned 202. Retrying...")
+                        logger.debug(f"{path} returned 202. Retrying...")
                         await asyncio.sleep(2)
                         continue
                     elif r_requests.status_code == 200:
                         return r_requests.json()
-        # print(f"There were too many 202s. Data for {path} will be incomplete.")
-        print("There were too many 202s. Data for this repository will be incomplete.")
+        logger.warning("Too many 202s. Data for %s will be incomplete.", path)
         return dict()
 
     @staticmethod
@@ -134,7 +140,7 @@ class Queries(object):
             direction: DESC
         }},
         isFork: false,
-        after: {"null" if owned_cursor is None else '"'+ owned_cursor +'"'}
+        after: {"null" if owned_cursor is None else '"' + owned_cursor + '"'}
     ) {{
       pageInfo {{
         hasNextPage
@@ -170,7 +176,7 @@ class Queries(object):
             REPOSITORY,
             PULL_REQUEST_REVIEW
         ]
-        after: {"null" if contrib_cursor is None else '"'+ contrib_cursor +'"'}
+        after: {"null" if contrib_cursor is None else '"' + contrib_cursor + '"'}
     ) {{
       pageInfo {{
         hasNextPage
@@ -262,6 +268,8 @@ class Stats(object):
         self.username = username
         self._ignore_forked_repos = ignore_forked_repos
         self._exclude_repos = set() if exclude_repos is None else exclude_repos
+        logger.info(f"Excluded repos: {self._exclude_repos}")
+
         self._exclude_langs = set() if exclude_langs is None else exclude_langs
         self.queries = Queries(username, access_token, session)
 
@@ -343,6 +351,8 @@ Languages:
                 name = repo.get("nameWithOwner")
                 if name in self._repos or name in self._exclude_repos:
                     continue
+
+                logger.debug(f"Adding repo: {name}")
                 self._repos.add(name)
                 self._stargazers += repo.get("stargazers").get("totalCount", 0)
                 self._forks += repo.get("forkCount", 0)
@@ -542,4 +552,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
     asyncio.run(main())

@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 
 import asyncio
+import logging
 import os
 import re
 
@@ -99,6 +100,10 @@ async def main() -> None:
     """
     Generate all badges
     """
+    logging.basicConfig(
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     access_token = os.getenv("ACCESS_TOKEN")
     if not access_token:
         # access_token = os.getenv("GITHUB_TOKEN")
